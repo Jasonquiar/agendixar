@@ -14,6 +14,7 @@ import PacienteVista from '../components/LineaTiempo'
 import { BloqueResumen, Kpi, ZonaFija, useCompacto } from '../components/ZonaFija'
 import { FiltroAdmin, useSeleccion } from '../components/Abrible'
 import FiltroMenu from '../components/FiltroMenu'
+import ListaEnSala from '../components/EnSala'
 import { capital, fechaLarga, hora, isoDia, isoMin, sumarDias } from '../util'
 
 const FILTROS = [
@@ -78,13 +79,7 @@ export default function CitasAdmin() {
             descripcion={enSala.length ? `${enSala.length} esperando` : 'Nadie en sala en este momento'}
             cantidad={enSala.length} abierto={bloque} onAlternar={() => setBloque(!bloque)}
             vacio='Cuando recepción marque "Llega a la cita", el paciente aparece aquí.'>
-            {enSala.map((c) => (
-              <div key={c.id} className="res-item">
-                <span className="dot" style={{ background: c.especialista.color || 'var(--azul)', borderRadius: '50%' }} />
-                <b>{c.paciente.nombre} <Idioma idioma={c.paciente.idioma} /></b>
-                <span className="muted">{c.especialista.nombre} · {varias ? `${c.sede} · ` : ''}{c.consultorio} · {hora(c.inicio)} – {hora(c.fin)}</span>
-              </div>
-            ))}
+            <ListaEnSala citas={enSala} conEspecialista conSede={varias} />
           </BloqueResumen>
         </div>
       </ZonaFija>

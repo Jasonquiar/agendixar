@@ -75,7 +75,7 @@ export default function App() {
   const [version, setVersion] = useState(0) // sube cuando algo cambia, para recargar vistas
   const [badges, setBadges] = useState({})
   const [citaModal, setCitaModal] = useState(null)
-  const [ficha, setFicha] = useState(null) // id del paciente abierto en la ventana "Ficha del paciente"
+  const [ficha, setFicha] = useState(null) // { id, comenzar }: paciente abierto en la ventana "Ficha del paciente"
   const [menuMovil, setMenuMovil] = useState(false)
 
   const toast = useCallback((texto, tipo = 'ok') => {
@@ -114,7 +114,8 @@ export default function App() {
   // Abre el formulario de cita desde cualquier pantalla. opciones: { cita, inicial, seguimiento }
   const abrirCita = (opciones = {}) => setCitaModal(opciones)
 
-  const abrirFicha = (id) => setFicha(id)
+  // opciones.comenzar: abre la ficha con la "Atención del especialista" ya iniciada (desde Pacientes en sala)
+  const abrirFicha = (id, opciones = {}) => setFicha({ id, ...opciones })
   const valor = { cat, s, toast, version, refrescar, abrirCita, entrar, abrirFicha }
   return (
     <Ctx.Provider value={valor}>
@@ -154,7 +155,7 @@ export default function App() {
       <button className="fab" onClick={() => abrirCita()} aria-label="Nueva cita"><CalendarPlus size={20} /> <span>Nueva cita</span></button>
       {ficha && (
         <Modal ancho clase="modal-ficha" titulo="Ficha del paciente" onCerrar={() => setFicha(null)}>
-          <FichaContenido id={ficha} enModal />
+          <FichaContenido key={ficha.id} id={ficha.id} enModal comenzar={!!ficha.comenzar} />
         </Modal>
       )}
       {citaModal && (

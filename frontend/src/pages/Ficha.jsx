@@ -20,7 +20,7 @@ export default function Ficha() {
 }
 
 /** Ficha completa del paciente. enModal: se muestra dentro de una ventana (Agenda del especialista). */
-export function FichaContenido({ id, enModal = false }) {
+export function FichaContenido({ id, enModal = false, comenzar = false }) {
   const { cat, version, abrirCita } = useApp()
   const nav = useNavigate()
   const [d] = useCargar(() => api(`/pacientes/${id}`), [id, version])
@@ -29,7 +29,7 @@ export function FichaContenido({ id, enModal = false }) {
   const movil = useEsMovil()
   const clinico = esEspecialista(cat) // especialistas y administradores
   const [atencion, recargarAtencion] = useAtencion(id, clinico)
-  const [comenzada, setComenzada] = useState(false)
+  const [comenzada, setComenzada] = useState(comenzar) // true: llega desde "Comenzar cita" en Pacientes en sala
   // en celular, al bajar, el encabezado se reduce y deja solo correo y celular
   const [compacta, setCompacta] = useState(false)
   useEffect(() => {

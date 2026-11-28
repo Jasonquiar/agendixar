@@ -13,6 +13,7 @@ import { Idioma, ItemDesplegable, ListaDesplegable, useDesplegable } from '../co
 import PacienteVista from '../components/LineaTiempo'
 import { BloqueResumen, Kpi, ZonaFija, useCompacto } from '../components/ZonaFija'
 import FiltroMenu from '../components/FiltroMenu'
+import ListaEnSala from '../components/EnSala'
 import { capital, fechaLarga, hora, isoDia, isoMin, sumarDias } from '../util'
 
 const FILTROS = [
@@ -64,13 +65,7 @@ export default function Citas() {
             descripcion={enSala.length ? `${enSala.length} esperando por ti` : 'Nadie en sala en este momento'}
             cantidad={enSala.length} abierto={bloque} onAlternar={() => setBloque(!bloque)}
             vacio='Cuando recepción marque "Llega a la cita", el paciente aparece aquí.'>
-            {enSala.map((c) => (
-              <div key={c.id} className="res-item">
-                <span className="dot" style={{ background: 'var(--azul)', borderRadius: '50%' }} />
-                <b>{c.paciente.nombre} <Idioma idioma={c.paciente.idioma} /></b>
-                <span className="muted">{c.consultorio} · {hora(c.inicio)} – {hora(c.fin)} · {c.tipo}</span>
-              </div>
-            ))}
+            <ListaEnSala citas={enSala} />
           </BloqueResumen>
         </div>
       </ZonaFija>
