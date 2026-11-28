@@ -1,0 +1,5 @@
+# Finales de línea iguales en Windows y en WSL (LF): evita que git vea cambios falsos
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.xlsx binary

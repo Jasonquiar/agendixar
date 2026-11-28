@@ -1,0 +1,21 @@
+# Entornos e instalaciones: cada computador (Windows o WSL) crea los suyos
+.venv/
+.venv-*/
+node_modules/
+dist/
+
+# Archivos temporales de Python y de las pruebas
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Configuración local y secretos
+.env
+.env.*
+.claude/
+.vscode/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
