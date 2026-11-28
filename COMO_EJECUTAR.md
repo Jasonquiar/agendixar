@@ -237,6 +237,82 @@ Después de 4 intentos fallidos, el 5.º bloquea la cuenta. Para desbloquearla, 
 
 ---
 
+## Opcional · Trabajar desde WSL (Ubuntu) con la carpeta en Windows
+
+Si prefieres la terminal de Linux, puedes usar **WSL**. La carpeta se queda en Windows y desde Ubuntu la abres en `/mnt/c/...`.
+
+### 1. Entra a la carpeta desde Ubuntu
+```
+cd "/mnt/c/Users/TU_USUARIO/…/03-MVP"
+```
+Desde ahí, VS Code se abre así:
+```
+code .
+```
+VS Code se abre conectado a WSL, y sus terminales ya son de Linux.
+
+### 2. MongoDB: WSL debe poder ver el MongoDB de Windows
+Por defecto, WSL 2 tiene su propia red y **no alcanza** el MongoDB instalado en Windows: sale `Connection refused`. Elige **una** de estas dos opciones:
+
+**Opción A (recomendada): red "espejo".** WSL y Windows comparten `localhost`. Funciona en Windows 11.
+1. En Windows, crea el archivo `C:\Users\TU_USUARIO\.wslconfig` con este contenido:
+   ```
+   [wsl2]
+   networkingMode=mirrored
+   ```
+2. En PowerShell, reinicia WSL:
+   ```
+   wsl --shutdown
+   ```
+3. Vuelve a abrir Ubuntu. Ahora `mongodb://localhost:27017` funciona desde WSL y usa la misma base de datos que ves en Compass.
+
+**Opción B: instala MongoDB dentro de Ubuntu.**
+Sigue la guía oficial para Ubuntu: https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-ubuntu/. Luego enciéndelo:
+```
+sudo systemctl enable --now mongod
+```
+Esa será una base de datos distinta de la de Windows.
+
+### 3. Prepara el backend en WSL
+El entorno `.venv` que creaste en Windows **no sirve en Linux**. En WSL crea uno aparte, llamado `.venv-wsl`; git no lo sube:
+```
+cd backend
+sudo apt install -y python3-venv
+python3 -m venv .venv-wsl
+./.venv-wsl/bin/python -m pip install -r requirements.txt
+./.venv-wsl/bin/python -m app.seed
+WATCHFILES_FORCE_POLLING=true ./.venv-wsl/bin/python -m uvicorn app.main:app --port 8000 --reload
+```
+`WATCHFILES_FORCE_POLLING=true` hace que el backend se recargue al guardar. Sin esa variable, en `/mnt/c` Linux no se entera de los cambios.
+
+### 4. Prepara el frontend en WSL (en otra terminal)
+```
+cd frontend
+npm install
+npm run dev
+```
+- `npm install` en WSL reemplaza la carpeta `node_modules` por la versión de Linux. Si luego vuelves a correr el frontend desde Windows, corre `npm install` otra vez allá.
+- La recarga automática ya está configurada: `vite.config.js` detecta WSL.
+
+Abre **http://localhost:5173** en el navegador de Windows.
+
+### 5. Git desde WSL
+- El repositorio es la carpeta `03-MVP` y funciona igual desde Windows o desde WSL.
+- El archivo `.gitattributes` mantiene los finales de línea iguales en los dos, así que no aparecen cambios falsos.
+- Para guardar y subir cambios:
+  ```
+  git add .
+  git commit -m "qué cambió"
+  git push
+  ```
+- La primera vez que hagas `git push` desde WSL, GitHub pide usuario y un **token** (no tu contraseña). Lo creas en GitHub → Settings → Developer settings → Personal access tokens.
+- Si prefieres usar el inicio de sesión de Windows, configura este ayudante:
+  ```
+  git config --global credential.helper "/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe"
+  ```
+
+---
+
 ## ¿Quieres entender el código?
 
 - Lee **`GUIA_DEL_SISTEMA.md`** en esta misma carpeta.
