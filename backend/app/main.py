@@ -45,13 +45,13 @@ from datetime import datetime, timedelta
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import os
 
-from . import plantillas, seguridad
+from . import blissens_plus, plantillas, seguridad
 from .db import ahora, get_db, iso, nuevo_id
 
 app = FastAPI(title="Blissens · Gestión de citas (MVP)")
@@ -2552,3 +2552,83 @@ def crear_organizacion(data: OrganizacionIn):
                             "org_id": org, "activo": True, "especialidad": "Odontología general", "color": "#2F6B4F",
                             "horarios": _horario_base([sid]), "creado": iso(ahora())})
     return login(LoginIn(correo=correo, clave=data.clave))
+
+
+# =====================================================================
+# BLISSENS PLUS · Asistente IA, Piloto Automático y Semáforo de Riesgo
+# =====================================================================
+
+
+class PreguntaPlus(BaseModel):
+    pregunta: str
+
+
+def _validar_rol_plus(ctx: Contexto):
+    roles = set(ctx.usuario.get("roles", []))
+    if roles == {"especialista"}:
+        raise HTTPException(403, "El panel Blissens Plus solo está disponible para recepción y administración.")
+
+
+@app.on_event("startup")
+def _autopilot_al_iniciar():
+    if os.getenv("BLISSENS_AUTOPILOT_ON_STARTUP", "1") != "1" or os.getenv("PERMITIR_X_USUARIO") == "1":
+        return
+    db = get_db()
+    for sede_doc in db.sedes.find({}):
+        blissens_plus.autopilot_llenar_dia(db, sede_doc["_id"])
+
+
+@app.get("/api/plus/semaforo")
+def plus_semaforo(ctx: Contexto = Depends(personal)):
+    _validar_rol_plus(ctx)
+    return blissens_plus.calcular_semaforo_y_recuperable(get_db(), ctx.sede["_id"])
+
+
+@app.post("/api/plus/asistente")
+def plus_asistente(body: PreguntaPlus, ctx: Contexto = Depends(personal)):
+    _validar_rol_plus(ctx)
+    resp = blissens_plus.responder_asistente_plus(
+        body.pregunta, get_db(), ctx.sede["_id"], ctx.usuario.get("nombre", "")
+    )
+    return {"respuesta": resp}
+
+
+@app.get("/api/plus/autopilot")
+def plus_autopilot_resumen(ctx: Contexto = Depends(personal)):
+    _validar_rol_plus(ctx)
+    return blissens_plus.resumen_dia_autopilot(get_db(), ctx.sede["_id"])
+
+
+@app.post("/api/plus/autopilot/ejecutar")
+def plus_autopilot_ejecutar(ctx: Contexto = Depends(personal)):
+    _validar_rol_plus(ctx)
+    return blissens_plus.autopilot_llenar_dia(get_db(), ctx.sede["_id"])
+
+
+@app.get("/api/plus/responder")
+def plus_responder_paciente(cita_id: str, accion: str = "confirmar", json: int = 0):
+    res = blissens_plus.procesar_respuesta_paciente(get_db(), cita_id, accion)
+    if json:
+        return res
+    extra = ""
+    if res.get("reasignada"):
+        r = res["reasignada"]
+        extra = f"<p style='color:#143D2B;font-weight:600;'>⚡ El bot liberó el hueco y lo reasignó automáticamente a <b>{r['paciente']}</b> ({r['hora']}).</p>"
+    return HTMLResponse(
+        f"<html><body style='font-family:system-ui;background:#FAF8F4;color:#183024;padding:40px;text-align:center;'>"
+        f"<div style='max-width:480px;margin:auto;background:#fff;padding:28px;border-radius:16px;border:1px solid #D4DDD6;'>"
+        f"<h2>🦷 Blissens Odontología</h2><p>{res['mensaje']}</p>{extra}"
+        f"<a href='/' style='display:inline-block;margin-top:12px;padding:10px 18px;background:#143D2B;color:#fff;border-radius:8px;text-decoration:none;'>Volver a Blissens</a>"
+        f"</div></body></html>"
+    )
+
+
+@app.get("/api/plus/exportar-semaforo")
+def plus_exportar_semaforo(ctx: Contexto = Depends(personal)):
+    _validar_rol_plus(ctx)
+    xlsx = blissens_plus.exportar_semaforo_excel(get_db(), ctx.sede["_id"])
+    return Response(
+        content=xlsx,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=\"semaforo_{ctx.sede['_id']}.xlsx\""},
+    )
