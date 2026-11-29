@@ -1339,10 +1339,8 @@ def datos_iniciales():
         cargar(get_db())
 
 
-@app.post("/api/demo/reiniciar")
-def reiniciar_demo():
-    from .seed import cargar
-    return cargar(get_db())
+# Los datos de demostración se reinician solo desde la terminal: python -m app.seed
+# (antes existía una ruta /api/demo/reiniciar sin sesión que permitía a cualquiera borrar la base de datos).
 
 
 @app.get("/api/salud")
@@ -1438,6 +1436,8 @@ WA_CLINICA = "573053069616"
 
 class PortalIngresoIn(BaseModel):
     cedula: str = Field(min_length=4)
+    # se exige que sean 4 números en portal_ingresar: con letras, al quitarlas quedaba un texto vacío
+    # que coincidía con cualquier celular (así el error sale con un mensaje amable)
     ultimos4: str = Field(min_length=4, max_length=4)
 
 
@@ -1477,8 +1477,11 @@ def _datos_portal(p: dict) -> dict:
 def portal_ingresar(data: PortalIngresoIn):
     db = get_db()
     ced = seguridad.solo_digitos(data.cedula) or data.cedula.strip()
+    ultimos = seguridad.solo_digitos(data.ultimos4)
+    if len(ultimos) != 4:  # segunda barrera: nunca comparar con un texto vacío
+        raise HTTPException(401, {"problemas": ["No encontramos un paciente con esa cédula y esos dígitos del celular."]})
     p = next((x for x in db.pacientes.find({"documento": {"$in": [ced, data.cedula.strip()]}})
-              if seguridad.solo_digitos(x["telefono"]).endswith(seguridad.solo_digitos(data.ultimos4))), None)
+              if seguridad.solo_digitos(x["telefono"])[-4:] == ultimos), None)
     if not p:
         raise HTTPException(401, {"problemas": ["No encontramos un paciente con esa cédula y esos dígitos del celular."]})
     token = seguridad.nuevo_token()

@@ -622,3 +622,16 @@ def test_exportar_base_de_datos(cli):
     assert libro["pacientes"].max_row > 200
     z = zipfile.ZipFile(io.BytesIO(cli.get("/api/exportar", params={"formato": "csv"}, headers=ADM).content))
     assert "citas.csv" in z.namelist() and "clave" not in z.read("usuarios.csv").decode("utf-8-sig").splitlines()[0]
+
+
+def test_portal_exige_los_4_digitos_del_celular(cli):
+    ok = {"cedula": "89456123", "ultimos4": "1515"}
+    assert cli.post("/api/portal/ingresar", json=ok).status_code == 200
+    for malo in ["abcd", "15a5", "    ", "9999", "151", "15155"]:
+        r = cli.post("/api/portal/ingresar", json={**ok, "ultimos4": malo})
+        assert r.status_code in (401, 422), (malo, r.status_code)
+
+
+def test_no_existe_ruta_publica_para_borrar_la_base(cli):
+    assert cli.post("/api/demo/reiniciar").status_code in (404, 405)
+    assert get_db().pacientes.count_documents({}) > 200

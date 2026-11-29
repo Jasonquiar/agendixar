@@ -258,3 +258,8 @@ En Oficina, a la derecha del título, el administrador de organización tiene el
 - Solo se exportan los datos de su organización. **Nunca se exportan las claves** ni los tokens de sesión.
 - Las listas y los sub-documentos (horarios, historial, notas) van como texto JSON en su celda.
 - Requiere la librería `openpyxl` (agregada a `requirements.txt`).
+
+## Correcciones de seguridad (2026-11-29)
+- **Portal del paciente:** los "últimos 4 del celular" deben ser exactamente 4 números. Antes, si se escribían letras, al quitarlas quedaba un texto vacío que coincidía con cualquier celular y bastaba la cédula para entrar.
+- **Se quitó la ruta `/api/demo/reiniciar`:** no pedía sesión y permitía a cualquiera borrar y recargar toda la base de datos. Los datos de demostración se reinician solo desde la terminal con `python -m app.seed`.
+- Pendientes conocidos (riesgo medio): el portal no limita los intentos, las sesiones no vencen y CORS está abierto. Antes de usar datos reales hay que resolverlos y cambiar las claves de demostración.
