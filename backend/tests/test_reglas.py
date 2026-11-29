@@ -629,9 +629,36 @@ def test_portal_exige_los_4_digitos_del_celular(cli):
     assert cli.post("/api/portal/ingresar", json=ok).status_code == 200
     for malo in ["abcd", "15a5", "    ", "9999", "151", "15155"]:
         r = cli.post("/api/portal/ingresar", json={**ok, "ultimos4": malo})
-        assert r.status_code in (401, 422), (malo, r.status_code)
+        assert r.status_code in (401, 422, 429), (malo, r.status_code)
 
 
 def test_no_existe_ruta_publica_para_borrar_la_base(cli):
     assert cli.post("/api/demo/reiniciar").status_code in (404, 405)
     assert get_db().pacientes.count_documents({}) > 200
+
+
+def test_portal_limita_los_intentos_por_cedula(cli):
+    malo = {"cedula": "89456123", "ultimos4": "0000"}
+    for _ in range(5):
+        assert cli.post("/api/portal/ingresar", json=malo).status_code == 401
+    r = cli.post("/api/portal/ingresar", json={**malo, "ultimos4": "1515"})  # aunque ahora sea correcto, debe esperar
+    assert r.status_code == 429 and "minuto" in r.json()["detail"]["problemas"][0]
+    get_db().intentos.delete_one({"_id": "portal:89456123"})  # pasa la espera
+    assert cli.post("/api/portal/ingresar", json={**malo, "ultimos4": "1515"}).status_code == 200
+
+
+def test_las_sesiones_vencen(cli):
+    import time
+    tok = cli.post("/api/portal/ingresar", json={"cedula": "89456123", "ultimos4": "1515"}).json()["token"]
+    assert cli.get("/api/portal/mis-citas", headers={"X-Paciente": tok}).status_code == 200
+    get_db().sesiones_paciente.update_one({"_id": tok}, {"$set": {"vence": time.time() - 1}})
+    assert cli.get("/api/portal/mis-citas", headers={"X-Paciente": tok}).status_code == 401
+    assert get_db().sesiones_paciente.find_one({"_id": tok}) is None  # la vencida se borra
+
+
+def test_cors_solo_permite_localhost(cli):
+    pre = {"Access-Control-Request-Method": "GET"}
+    ok = cli.options("/api/salud", headers={**pre, "Origin": "http://localhost:5173"})
+    assert ok.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    malo = cli.options("/api/salud", headers={**pre, "Origin": "https://sitio-malicioso.com"})
+    assert "access-control-allow-origin" not in malo.headers

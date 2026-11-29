@@ -64,6 +64,11 @@ export async function api(ruta, { method = 'GET', body, params, paciente = false
     if (det && det.problemas) problemas = det.problemas
     else if (Array.isArray(det)) problemas = det.map((d) => `${d.loc?.slice(-1)[0]}: ${d.msg}`)
     else problemas = [String(det || 'Error del servidor')]
+    // La sesión del personal vence a las 12 horas: se borra y se vuelve a la pantalla de ingreso.
+    if (r.status === 401 && !paciente && s?.token && ruta !== '/auth/login') {
+      sesion.cerrar()
+      window.location.reload()
+    }
     throw new ApiError(problemas, r.status)
   }
   return r.json()

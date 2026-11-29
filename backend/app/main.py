@@ -50,13 +50,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import os
+import time
 
 from . import plantillas, seguridad
 from .db import ahora, get_db, iso, nuevo_id
 
 app = FastAPI(title="Blissens · Gestión de citas (MVP)")
+# CORS: qué páginas web pueden llamar a esta API desde el navegador. Antes era "*" (cualquiera).
+# La pantalla de la app llama a /api a través del proxy de Vite (mismo origen), así que basta con localhost.
+# Para otro dominio: CORS_ORIGENES="https://mi-dominio.com,https://otro.com"
+ORIGENES = [o.strip() for o in os.getenv("CORS_ORIGENES", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
 app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+    CORSMiddleware, allow_origins=ORIGENES, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-Sede", "X-Paciente"],
 )
 
 TIPOS_CITA = ["Valoración", "Control", "Diagnóstico"]
@@ -136,7 +142,7 @@ def contexto(
     db = get_db()
     uid = None
     if authorization and authorization.startswith("Bearer "):
-        ses = db.sesiones.find_one({"_id": authorization[7:]})
+        ses = seguridad.sesion_vigente(db.sesiones, authorization[7:])
         uid = ses and ses["usuario_id"]
     elif x_usuario and os.getenv("PERMITIR_X_USUARIO") == "1":
         uid = x_usuario
@@ -1411,7 +1417,8 @@ def login(data: LoginIn):
         raise HTTPException(401, {"problemas": [msg]})
     db.intentos.delete_one({"_id": correo})
     token = seguridad.nuevo_token()
-    db.sesiones.insert_one({"_id": token, "usuario_id": u["_id"], "creado": iso(ahora())})
+    db.sesiones.insert_one({"_id": token, "usuario_id": u["_id"], "creado": iso(ahora()),
+                            "vence": seguridad.vence_en(seguridad.HORAS_SESION_PERSONAL)})
     sedes = sorted((limpiar(s) for s in db.sedes.find({"_id": {"$in": u["sedes"]}})), key=lambda s: u["sedes"].index(s["id"]))
     return {
         "token": token,
@@ -1432,6 +1439,10 @@ def salir(authorization: Optional[str] = Header(None)):
 # QUÉ HACE ESTA SECCIÓN: el portal donde el PACIENTE entra con su cédula y los 4 últimos números
 # de su celular para ver, confirmar, reagendar o pedir cancelar sus citas.
 WA_CLINICA = "573053069616"
+# Límite del portal: tras 5 intentos fallidos con la misma cédula hay que esperar 15 minutos.
+# Así nadie puede probar los 10.000 posibles "últimos 4" de un celular.
+MAX_INTENTOS_PORTAL = 5
+MINUTOS_ESPERA_PORTAL = 15
 
 
 class PortalIngresoIn(BaseModel):
@@ -1443,7 +1454,7 @@ class PortalIngresoIn(BaseModel):
 
 def paciente_portal(x_paciente: Optional[str] = Header(None)) -> dict:
     db = get_db()
-    s = db.sesiones_paciente.find_one({"_id": x_paciente or ""})
+    s = seguridad.sesion_vigente(db.sesiones_paciente, x_paciente or "")
     p = db.pacientes.find_one({"_id": s["paciente_id"]}) if s else None
     if not p:
         raise HTTPException(401, {"problemas": ["Tu sesión terminó. Ingresa de nuevo."]})
@@ -1477,15 +1488,27 @@ def _datos_portal(p: dict) -> dict:
 def portal_ingresar(data: PortalIngresoIn):
     db = get_db()
     ced = seguridad.solo_digitos(data.cedula) or data.cedula.strip()
+    clave_intentos = f"portal:{ced}"  # los intentos se cuentan por cédula
+    reg = db.intentos.find_one({"_id": clave_intentos}) or {"n": 0, "hasta": 0}
+    if reg.get("hasta", 0) > time.time():
+        minutos = max(1, round((reg["hasta"] - time.time()) / 60))
+        raise HTTPException(429, {"problemas": [f"Demasiados intentos con esta cédula. Intenta de nuevo en {minutos} minuto{'s' if minutos > 1 else ''}."]})
     ultimos = seguridad.solo_digitos(data.ultimos4)
-    if len(ultimos) != 4:  # segunda barrera: nunca comparar con un texto vacío
-        raise HTTPException(401, {"problemas": ["No encontramos un paciente con esa cédula y esos dígitos del celular."]})
-    p = next((x for x in db.pacientes.find({"documento": {"$in": [ced, data.cedula.strip()]}})
-              if seguridad.solo_digitos(x["telefono"])[-4:] == ultimos), None)
+    p = None
+    if len(ultimos) == 4:  # nunca comparar con un texto vacío
+        p = next((x for x in db.pacientes.find({"documento": {"$in": [ced, data.cedula.strip()]}})
+                  if seguridad.solo_digitos(x["telefono"])[-4:] == ultimos), None)
     if not p:
+        n = reg.get("n", 0) + 1
+        cambios = {"n": n, "ultimo": iso(ahora())}
+        if n >= MAX_INTENTOS_PORTAL:  # se espera un rato y se vuelve a empezar la cuenta
+            cambios = {"n": 0, "hasta": time.time() + MINUTOS_ESPERA_PORTAL * 60, "ultimo": iso(ahora())}
+        db.intentos.update_one({"_id": clave_intentos}, {"$set": cambios}, upsert=True)
         raise HTTPException(401, {"problemas": ["No encontramos un paciente con esa cédula y esos dígitos del celular."]})
+    db.intentos.delete_one({"_id": clave_intentos})
     token = seguridad.nuevo_token()
-    db.sesiones_paciente.insert_one({"_id": token, "paciente_id": p["_id"], "creado": iso(ahora())})
+    db.sesiones_paciente.insert_one({"_id": token, "paciente_id": p["_id"], "creado": iso(ahora()),
+                                     "vence": seguridad.vence_en(seguridad.HORAS_SESION_PACIENTE)})
     return {"token": token, **_datos_portal(p)}
 
 
@@ -1631,7 +1654,8 @@ def portal_registro(data: PortalRegistroIn):
          "org_id": (db.sedes.find_one({"_id": data.sede_id}) or {}).get("org_id", "org_blissens")}
     db.pacientes.insert_one(p)
     token = seguridad.nuevo_token()
-    db.sesiones_paciente.insert_one({"_id": token, "paciente_id": p["_id"], "creado": iso(ahora())})
+    db.sesiones_paciente.insert_one({"_id": token, "paciente_id": p["_id"], "creado": iso(ahora()),
+                                     "vence": seguridad.vence_en(seguridad.HORAS_SESION_PACIENTE)})
     return {"token": token, **_solicitud_diagnostico(p, data.sede_id), **_datos_portal(p)}
 
 

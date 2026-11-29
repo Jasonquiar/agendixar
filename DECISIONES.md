@@ -262,4 +262,7 @@ En Oficina, a la derecha del título, el administrador de organización tiene el
 ## Correcciones de seguridad (2026-11-29)
 - **Portal del paciente:** los "últimos 4 del celular" deben ser exactamente 4 números. Antes, si se escribían letras, al quitarlas quedaba un texto vacío que coincidía con cualquier celular y bastaba la cédula para entrar.
 - **Se quitó la ruta `/api/demo/reiniciar`:** no pedía sesión y permitía a cualquiera borrar y recargar toda la base de datos. Los datos de demostración se reinician solo desde la terminal con `python -m app.seed`.
-- Pendientes conocidos (riesgo medio): el portal no limita los intentos, las sesiones no vencen y CORS está abierto. Antes de usar datos reales hay que resolverlos y cambiar las claves de demostración.
+- Portal con límite de intentos: tras 5 intentos fallidos con la misma cédula hay que esperar 15 minutos (respuesta 429 con mensaje amable). Así no se pueden probar los 10.000 posibles "últimos 4".
+- Las sesiones vencen: el personal, a las 12 horas (un turno); el paciente, a las 2 horas. Las vencidas se borran y la pantalla vuelve al ingreso. Se mide con el reloj real, no con `DEMO_AHORA`.
+- CORS cerrado: solo `http://localhost:5173` y `http://127.0.0.1:5173` (la app usa el proxy de Vite, así que no necesita más). Otro dominio se agrega con la variable `CORS_ORIGENES`.
+- Pendiente antes de usar datos reales: cambiar las claves de demostración (123456), que son públicas en el repositorio.

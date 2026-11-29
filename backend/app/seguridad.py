@@ -6,14 +6,19 @@ lo que escribió la persona y se compara con lo guardado: si coinciden, la clave
 
 - Las claves se guardan cifradas con PBKDF2-SHA256 y sal aleatoria (nunca en texto plano).
 - Cada ingreso crea un token aleatorio que el navegador manda en cada petición.
+- Los tokens vencen: el del personal dura un turno (12 horas) y el del paciente 2 horas.
+  Si alguien copia un token viejo, ya no le sirve.
 """
 import hashlib
 import hmac
 import os
 import re
 import secrets
+import time
 
 ITERACIONES = 120_000
+HORAS_SESION_PERSONAL = 12
+HORAS_SESION_PACIENTE = 2
 
 
 def cifrar_clave(clave: str) -> str:
@@ -33,6 +38,23 @@ def verificar_clave(clave: str, guardada: str) -> bool:
 
 def nuevo_token() -> str:
     return secrets.token_urlsafe(32)
+
+
+def vence_en(horas: float) -> float:
+    """Momento (en segundos, reloj real del computador) en que vence una sesión nueva."""
+    return time.time() + horas * 3600
+
+
+def sesion_vigente(coleccion, token: str):
+    """Devuelve la sesión si existe y no ha vencido. Las vencidas (o sin fecha de vencimiento) se borran."""
+    if not token:
+        return None
+    s = coleccion.find_one({"_id": token})
+    if s and s.get("vence", 0) > time.time():
+        return s
+    if s:
+        coleccion.delete_one({"_id": token})
+    return None
 
 
 def solo_digitos(t: str) -> str:
