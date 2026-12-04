@@ -22,6 +22,7 @@ import { iniciales } from './util'
 import { Idioma } from './components/Desplegable'
 import { Modal, Toasts } from './components/ui'
 import CitaModal from './components/CitaModal'
+import BlissensPlusWidget from './components/BlissensPlusWidget'
 import { FichaContenido } from './pages/Ficha'
 import Login from './pages/Login'
 import Portal from './pages/Portal'
@@ -162,6 +163,7 @@ export default function App() {
         <CitaModal {...citaModal} onCerrar={() => setCitaModal(null)}
           onGuardada={(c) => { setCitaModal(null); refrescar(); citaModal.onGuardada?.(c) }} />
       )}
+      <BlissensPlusWidget />
       <Toasts items={toasts} />
     </Ctx.Provider>
   )
